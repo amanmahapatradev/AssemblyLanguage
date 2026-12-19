@@ -1,0 +1,7 @@
+.global _start
+_start:
+    MOV R0, #5
+    MOV R1, #7
+    ADD R2, R0, R1  @ R2 = R0+R1
+    SUB R3, R1, R0  @ R3 = R0-R1
+    
