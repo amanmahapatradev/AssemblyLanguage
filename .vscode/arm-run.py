@@ -1,6 +1,9 @@
 import sys
 from elftools.elf.elffile import ELFFile
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_INTR, UC_PROT_ALL
+from unicorn import (
+    Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM,
+    UC_HOOK_INTR, UC_HOOK_MEM_WRITE, UC_PROT_ALL,
+)
 from unicorn.arm_const import (
     UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3,
     UC_ARM_REG_R4, UC_ARM_REG_R5, UC_ARM_REG_R6, UC_ARM_REG_R7,
@@ -13,6 +16,8 @@ PAGE_SIZE = 0x1000
 STACK_BASE = 0x7F000000
 STACK_SIZE = 0x00100000
 STOP_ADDR = 0xFFFFFFFC
+DE1_MMIO_BASE = 0xFF200000
+DE1_MMIO_SIZE = 0x00001000
 
 
 def page_align_down(addr: int) -> int:
@@ -78,6 +83,17 @@ def run_elf(elf_path: str) -> int:
 
     ensure_mapped(STACK_BASE, STACK_SIZE)
     ensure_mapped(STOP_ADDR & ~(PAGE_SIZE - 1), PAGE_SIZE)
+    ensure_mapped(DE1_MMIO_BASE, DE1_MMIO_SIZE)
+
+    def hook_mmio_write(uc: Uc, access: int, address: int, size: int, value: int, _user_data) -> None:
+        if address == 0xFF200000:
+            print(f"[MMIO LED] 0x{address:08X} <- 0x{value:08X} (0b{value & 0x3FF:010b})")
+        elif address == 0xFF200020 or address == 0xFF200030:
+            print(f"[MMIO 7-SEG] 0x{address:08X} <- 0x{value:08X}")
+        else:
+            print(f"[MMIO WRITE] 0x{address:08X} ({size}B) <- 0x{value:08X}")
+
+    mu.hook_add(UC_HOOK_MEM_WRITE, hook_mmio_write, begin=DE1_MMIO_BASE, end=DE1_MMIO_BASE + DE1_MMIO_SIZE - 1)
 
     mu.reg_write(UC_ARM_REG_SP, STACK_BASE + STACK_SIZE - 0x1000)
     mu.reg_write(UC_ARM_REG_LR, STOP_ADDR)
